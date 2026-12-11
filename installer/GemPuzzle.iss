@@ -47,6 +47,8 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 
 [Files]
 Source: "{#SourceDir}\GemPuzzle.exe"; DestDir: "{app}"; Flags: ignoreversion
+; WPF native libraries, present when the publish did not bundle them into the exe
+Source: "{#SourceDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{autoprograms}\Gem Puzzle"; Filename: "{app}\GemPuzzle.exe"; IconFilename: "{app}\GemPuzzle.exe"

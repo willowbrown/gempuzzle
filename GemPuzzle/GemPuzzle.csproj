@@ -13,6 +13,7 @@
     <Version>1.1.0</Version>
     <Company>WilBrown Creative</Company>
     <Product>Gem Puzzle</Product>
+    <Platforms>AnyCPU;x64</Platforms>
   </PropertyGroup>
 
 </Project>

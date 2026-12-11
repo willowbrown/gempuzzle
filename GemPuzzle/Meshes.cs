@@ -25,10 +25,10 @@ public static class Meshes
     // ---- mesh builder: flat shaded, each facet gets a texture coordinate that picks a shade ---------
     private sealed class MeshBuilder
     {
-        private readonly List<Point3D> _p = new();
-        private readonly List<Vector3D> _n = new();
-        private readonly List<Point> _uv = new();
-        private readonly List<int> _i = new();
+        private readonly List<Point3D> _p = [];
+        private readonly List<Vector3D> _n = [];
+        private readonly List<Point> _uv = [];
+        private readonly List<int> _i = [];
         private readonly Point3D _center;
         private int _facet;
         private static readonly Vector3D Key = Normalized(new Vector3D(-0.35, 0.85, 0.4));
