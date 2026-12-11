@@ -9,7 +9,7 @@ A 3D match-3 puzzle game for Windows, inspired by Jewel Quest. Swap neighbouring
 
 ## Play
 
-Download **GemPuzzle-win-x64.zip** from the [Releases page](../../releases), unzip it and run GemPuzzle.exe. Windows 10/11, 64-bit. Nothing else to install.
+Download **GemPuzzle-Setup.exe** from the [Releases page](../../releases) and run it. It installs for just you (no admin rights needed) and adds a Start menu entry. Prefer no installer? Download **GemPuzzle-win-x64.zip**, unzip it and run `GemPuzzle.exe`. Windows 10/11, 64-bit; .NET is included.
 
 Click a gem, then an adjacent gem (or drag) to swap. Line up 3 or more of the same gem to gild the tiles beneath them. Purple tiles need two matches.
 
@@ -21,4 +21,6 @@ Requires Visual Studio 2026 (or the .NET 10 SDK) with the .NET desktop workload.
 dotnet build GemPuzzle.slnx -c Release
 ```
 
-Or open GemPuzzle.slnx in Visual Studio and press F5.
+Or open `GemPuzzle.slnx` in Visual Studio and press F5.
+
+The Windows installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php) from `installer/GemPuzzle.iss` (the build command is at the top of that file).

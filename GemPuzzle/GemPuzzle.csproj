@@ -9,6 +9,10 @@
     <RootNamespace>GemPuzzle</RootNamespace>
     <AssemblyName>GemPuzzle</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>GemPuzzle.ico</ApplicationIcon>
+    <Version>1.1.0</Version>
+    <Company>WilBrown Creative</Company>
+    <Product>Gem Puzzle</Product>
   </PropertyGroup>
 
 </Project>
