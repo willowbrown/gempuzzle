@@ -11,7 +11,7 @@ using Debug = UnityEngine.Debug;
 namespace GemPuzzle
 {
     /// <summary>Gem Puzzle in Unity: glass gems, big board, same rules / save files as the other versions.</summary>
-    public class GameController : MonoBehaviour
+    public partial class GameController : MonoBehaviour
     {
         public Shader? glassShader, glintShader, boardShader;
 
@@ -86,9 +86,8 @@ namespace GemPuzzle
         private int _testMoves, _testLevel = 1;
         private double _testNextShot = 3500;
         private int _testShots;
+        private bool _testShowPlayers, _testPlayersMade, _testPlayersShot;
 
-        private static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GemPuzzle");
-        private static string F(string n) => Path.Combine(Dir, n);
 
         // ================= startup =================
 
@@ -96,7 +95,8 @@ namespace GemPuzzle
         {
             var args = Environment.GetCommandLineArgs();
             int ti = Array.IndexOf(args, "-gptest");
-            if (ti >= 0 && ti + 1 < args.Length) { _testDir = args[ti + 1]; Directory.CreateDirectory(_testDir); }
+            if (ti >= 0 && ti + 1 < args.Length) { _testDir = args[ti + 1]; Directory.CreateDirectory(_testDir); _root = Path.Combine(_testDir, "appdata"); }
+            _testShowPlayers = Array.IndexOf(args, "-gpshowplayers") >= 0;
             int tl = Array.IndexOf(args, "-gplevel"); if (tl >= 0 && tl + 1 < args.Length) int.TryParse(args[tl + 1], out _testLevel);
             Application.targetFrameRate = 120;
             QualitySettings.antiAliasing = 4;
@@ -124,10 +124,7 @@ namespace GemPuzzle
 
             LoadSettings();
             _b.LoadLevel(1);
-            ShowOverlay("Gem Puzzle",
-                "Swap neighbouring jewels to match three or more.\nClear jewels sitting on a dark tile to turn it gold. Turn every tile gold to finish the level.\n\nTiles with a blue frame need two passes.\nClick or drag to swap. A hint appears after a few idle seconds.",
-                "Play", () => StartLevel(_testLevel));
-            if (_testDir == null) TryOfferContinue();
+            BeginPlayers();
         }
 
         private void BuildMaterials()
@@ -250,8 +247,9 @@ namespace GemPuzzle
             UpdateGems(t);
             UpdateSparks(Time.deltaTime);
             UpdateHalo(t);
+            if (_st != null && !_ovShow && !_selShow && !_playersShow && !_playersShow) _st.playSeconds += Time.unscaledDeltaTime;
             HandleInput();
-            if (!_busy && !_ovShow && !_selShow && _hint == null && _autoHint && Now - _lastAct > 9000) ShowHint();
+            if (!_busy && !_ovShow && !_selShow && !_playersShow && _hint == null && _autoHint && Now - _lastAct > 9000) ShowHint();
             if (_testDir != null) TestStep();
         }
 
@@ -357,7 +355,7 @@ namespace GemPuzzle
                     rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; go.SetActive(false); _halo[i] = go.transform;
                 }
             }
-            bool on = _hint != null && !_ovShow && !_selShow;
+            bool on = _hint != null && !_ovShow && !_selShow && !_playersShow;
             for (int i = 0; i < 2; i++)
             {
                 var tr = _halo[i]; tr.gameObject.SetActive(on);
@@ -438,7 +436,7 @@ namespace GemPuzzle
 
         private void HandleInput()
         {
-            if (_busy || _ovShow || _selShow) { if (Input.GetMouseButtonUp(0)) _downCell = null; return; }
+            if (_busy || _ovShow || _selShow || _playersShow) { if (Input.GetMouseButtonUp(0)) _downCell = null; return; }
             Vector2 m = Input.mousePosition;
             if (Input.GetMouseButtonDown(0))
             {
@@ -491,6 +489,7 @@ namespace GemPuzzle
 
         private void StartLevel(int n)
         {
+            Stat(x => x.levelsPlayed++);
             _level = n; _levelStartScore = _score; Unlock(n);
             _b.LoadLevel(n);
             Array.Clear(_flash, 0, _flash.Length);
@@ -534,6 +533,7 @@ namespace GemPuzzle
                 await Slide(ga, gb); _b.Swap(a, b);
                 _busy = false; return;
             }
+            Stat(x => x.moves++);
             Tone((330, .08, 0, .5));
             await Resolve();
             await AfterTurn();
@@ -549,6 +549,7 @@ namespace GemPuzzle
                 var (list, groups) = _b.FindMatches();
                 if (list.Count == 0) break;
                 combo++;
+                Stat(x => { x.matches += groups.Count; x.gems += list.Count; x.biggestCombo = Math.Max(x.biggestCombo, combo); x.longestMatch = Math.Max(x.longestMatch, groups.Max()); });
                 int pts = 0;
                 foreach (var l in groups) pts += l == 3 ? 30 : l == 4 ? 60 : 120;
                 pts *= combo;
@@ -564,6 +565,7 @@ namespace GemPuzzle
                     Burst(r, c, GemMeshes.Pal[_b.G[r, c]!.T][0], 7, false);
                 }
                 pts += goldNew * 50;
+                Stat(x => x.goldTiles += goldNew);
                 var mid = list[list.Count / 2];
                 AddScore(pts, mid.r, mid.c);
                 double f = ScaleHz[Math.Min(combo - 1, ScaleHz.Length - 1)];
@@ -633,6 +635,7 @@ namespace GemPuzzle
         private async Task LevelComplete()
         {
             _busy = true;
+            Stat(x => x.levelsCompleted++);
             Tone((523, .35, 0, .5), (659, .35, .11, .5), (784, .35, .22, .5), (1047, .35, .33, .5), (1319, .5, .44, .5));
             Float("Level complete!", .5f, .5f, 1.1f, new Color(1f, .9f, .54f));
             for (int r = 0; r < N; r++) for (int c = 0; c < N; c++) Burst(r, c, new Color(1f, .83f, .35f), 2, true);
@@ -655,10 +658,11 @@ namespace GemPuzzle
         private void AddScore(int n, int? r, int? c)
         {
             _score += n;
+            Stat(x => x.totalScore += n);
             if (_score > _best)
             {
                 _best = _score;
-                if (_testDir == null) try { Directory.CreateDirectory(Dir); File.WriteAllText(F("best.txt"), _best.ToString()); } catch { }
+                _st!.bestScore = _best;
             }
             if (r != null && c != null) Float("+" + n, 0, 0, .5f, Color.white, new Vector3(c.Value, N - 1 - r.Value, -.5f));
         }
@@ -678,7 +682,7 @@ namespace GemPuzzle
 
         private void RestartLevel()
         {
-            if (_busy || _ovShow) return;
+            if (_busy || _ovShow || _playersShow) return;
             _score = _levelStartScore;
             StartLevel(_level);
         }
@@ -700,30 +704,28 @@ namespace GemPuzzle
         {
             if (level <= _unlocked) return;
             _unlocked = level;
-            if (_testDir == null) try { Directory.CreateDirectory(Dir); File.WriteAllText(F("progress.txt"), _unlocked.ToString()); } catch { }
+            if (_player != null) try { Directory.CreateDirectory(Path.Combine(PlayersDir, _player)); File.WriteAllText(P("progress.txt"), _unlocked.ToString()); } catch { }
         }
 
         // ================= settings / save / continue (same files as the other versions) =================
 
         private void LoadSettings()
         {
-            if (_testDir != null) return;
-            try { if (File.Exists(F("best.txt"))) int.TryParse(File.ReadAllText(F("best.txt")), out _best); } catch { }
             try { if (File.Exists(F("sound.txt"))) _muted = File.ReadAllText(F("sound.txt")).Trim() == "off"; } catch { }
             try { if (File.Exists(F("autohint.txt"))) _autoHint = File.ReadAllText(F("autohint.txt")).Trim() != "off"; } catch { }
-            try { if (File.Exists(F("progress.txt")) && int.TryParse(File.ReadAllText(F("progress.txt")), out var u)) _unlocked = Math.Max(1, u); } catch { }
         }
 
         private void SaveGame(bool fresh = false)
         {
-            if (_testDir != null) return;
+            if (_player == null) return;
+            SaveStats();
             try
             {
-                Directory.CreateDirectory(Dir);
+                Directory.CreateDirectory(Path.Combine(PlayersDir, _player));
                 var types = new List<int>(); var tiles = new List<int>();
                 if (!fresh)
                     for (int r = 0; r < N; r++) for (int c = 0; c < N; c++) { types.Add(_b.G[r, c]!.T); tiles.Add(_b.Tiles[r, c]); }
-                File.WriteAllText(F("save.txt"),
+                File.WriteAllText(P("save.txt"),
                     $"{(fresh ? _level + 1 : _level)} {_score} {(fresh ? _score : _levelStartScore)} {(fresh ? 1 : 0)}\n{string.Join(" ", types)}\n{string.Join(" ", tiles)}\n");
             }
             catch { }
@@ -733,15 +735,15 @@ namespace GemPuzzle
         {
             try
             {
-                if (!File.Exists(F("save.txt"))) return;
-                var lines = File.ReadAllLines(F("save.txt"));
+                if (!File.Exists(P("save.txt"))) return;
+                var lines = File.ReadAllLines(P("save.txt"));
                 var h = lines[0].Split(' ').Select(int.Parse).ToArray();
                 int level = h[0], score = h[1], startScore = h[2]; bool fresh = h[3] == 1;
                 if (level < 1) return;
                 Unlock(level);
                 int[] types = fresh ? new int[0] : lines[1].Split(' ').Select(int.Parse).ToArray();
                 int[] tiles = fresh ? new int[0] : lines[2].Split(' ').Select(int.Parse).ToArray();
-                if (!fresh && !_b.Restore(level, types, tiles)) { try { File.Delete(F("save.txt")); } catch { } _b.LoadLevel(1); return; }
+                if (!fresh && !_b.Restore(level, types, tiles)) { try { File.Delete(P("save.txt")); } catch { } _b.LoadLevel(1); return; }
 
                 ShowOverlay("Welcome back",
                     $"Level {level}  -  Score {score}\n" + (fresh ? "Ready for the next level." : "Your game was saved where you left off."),
@@ -754,15 +756,15 @@ namespace GemPuzzle
                         Float("Level " + level, .5f, .5f, 1.0f, new Color(1f, .9f, .54f));
                         _busy = false;
                     },
-                    "New game", () => { try { File.Delete(F("save.txt")); } catch { } _score = 0; StartLevel(1); });
+                    "New game", () => { try { File.Delete(P("save.txt")); } catch { } _score = 0; StartLevel(1); });
             }
-            catch { try { File.Delete(F("save.txt")); } catch { } }
+            catch { try { File.Delete(P("save.txt")); } catch { } }
         }
 
         /// <summary>Quit mid-animation: finish the move instantly so the save holds a settled board.</summary>
         private void OnApplicationQuit()
         {
-            if (_testDir != null || _ovShow) return;
+            if (_ovShow || _player == null) { SaveStats(); return; }
             if (_busy)
             {
                 for (int guard = 0; guard < 50; guard++)
@@ -820,11 +822,12 @@ namespace GemPuzzle
         private void TestStep()
         {
             double now = Now;
+            if (_playersShow) { TestPlayers(); return; }
             if (_ovShow)
             {
                 if (_ovTitle.Contains("COMPLETE"))
                 {
-                    TestLog($"LEVEL COMPLETE level={_level} moves={_testMoves} score={_score}");
+                    SaveStats(); TestLog($"LEVEL COMPLETE level={_level} moves={_testMoves} score={_score}"); try { TestLog("stats.json: " + File.ReadAllText(P("stats.json")).Replace("\n", " ")); } catch { }
                     ScreenCapture.CaptureScreenshot(Path.Combine(_testDir!, "complete.png"));
                     StartCoroutine(QuitSoon());
                     _ovShow = false; _busy = true;
@@ -949,6 +952,7 @@ namespace GemPuzzle
 
             // title
             Label(new Rect(0, 4, W, 38), "GEM PUZZLE", 32, new Color(1f, .87f, .45f));
+            DrawPlayerTag(W);
             // stats
             var rem = _b.Remaining();
             string[] lab = { "LEVEL", "COMPLETED", "SCORE", "BEST", "TILES LEFT" };
@@ -984,22 +988,27 @@ namespace GemPuzzle
 
             // footer
             Label(new Rect(W - 190, H - 40, 176, 22), "by Wil Brown 2027", 15, new Color(.9f, .86f, 1f), FontStyle.Italic);
-            float bwid = Mathf.Min(130, (W - 70) / 5), total = bwid * 5 + 40, x0 = (W - total) / 2, by = H - 54;
-            if (Button(new Rect(x0, by, bwid, 40), "Hint", false, 18)) { if (!_busy && !_ovShow && !_selShow) { _lastAct = Now; ShowHint(); } }
-            if (Button(new Rect(x0 + (bwid + 10), by, bwid, 40), "Restart", false, 18)) RestartLevel();
-            if (Button(new Rect(x0 + (bwid + 10) * 2, by, bwid, 40), "Levels", false, 18)) { if (!_busy || _ovShow) OpenSelect(); }
-            if (Button(new Rect(x0 + (bwid + 10) * 3, by, bwid, 40), _autoHint ? "Auto hint: on" : "Auto hint: off", false, bwid < 125 ? 15 : 17))
+            float bwid = Mathf.Min(124, (W - 80) / 6), total = bwid * 6 + 50, x0 = (W - total) / 2, by = H - 54;
+            int fs = bwid < 112 ? 14 : 16;
+            GUI.enabled = !_playersShow;
+            if (Button(new Rect(x0, by, bwid, 40), "Hint", false, fs)) { if (!_busy && !_ovShow && !_selShow && !_playersShow) { _lastAct = Now; ShowHint(); Stat(x => x.hints++); } }
+            if (Button(new Rect(x0 + (bwid + 10), by, bwid, 40), "Restart", false, fs)) RestartLevel();
+            if (Button(new Rect(x0 + (bwid + 10) * 2, by, bwid, 40), "Levels", false, fs)) { if (!_busy || _ovShow) OpenSelect(); }
+            if (Button(new Rect(x0 + (bwid + 10) * 3, by, bwid, 40), "Players", false, fs)) OpenPlayers();
+            if (Button(new Rect(x0 + (bwid + 10) * 4, by, bwid, 40), _autoHint ? "Auto hint: on" : "Auto hint: off", false, fs - 1))
             {
                 _autoHint = !_autoHint; _hint = null; _lastAct = Now;
-                if (_testDir == null) try { Directory.CreateDirectory(Dir); File.WriteAllText(F("autohint.txt"), _autoHint ? "on" : "off"); } catch { }
+                try { Directory.CreateDirectory(Dir); File.WriteAllText(F("autohint.txt"), _autoHint ? "on" : "off"); } catch { }
             }
-            if (Button(new Rect(x0 + (bwid + 10) * 4, by, bwid, 40), _muted ? "Sound: off" : "Sound: on", false, 18))
+            if (Button(new Rect(x0 + (bwid + 10) * 5, by, bwid, 40), _muted ? "Sound: off" : "Sound: on", false, fs))
             {
                 _muted = !_muted;
-                if (_testDir == null) try { Directory.CreateDirectory(Dir); File.WriteAllText(F("sound.txt"), _muted ? "off" : "on"); } catch { }
+                try { Directory.CreateDirectory(Dir); File.WriteAllText(F("sound.txt"), _muted ? "off" : "on"); } catch { }
             }
+            GUI.enabled = true;
 
-            if (_selShow) DrawSelect(W, H);
+            if (_playersShow) DrawPlayers(W, H);
+            else if (_selShow) DrawSelect(W, H);
             else if (_ovShow) DrawOverlay(W, H);
         }
 
