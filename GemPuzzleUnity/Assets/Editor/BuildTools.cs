@@ -58,9 +58,14 @@ namespace GemPuzzle
             PlayerSettings.SetApplicationIdentifier(nbt, "net.wilbrown.gempuzzle");
             PlayerSettings.SetScriptingBackend(nbt, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            // Landscape only for now: the layout is too wide for a phone held upright.
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
-            PlayerSettings.Android.bundleVersionCode = 330;
-            PlayerSettings.bundleVersion = "3.3.0";
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.Android.bundleVersionCode = 331;
+            PlayerSettings.bundleVersion = "3.3.1";
 
             // Release signing: the key lives outside the project (and outside git) in <user>/GemPuzzleKeys/keystore-info.txt.
             // Android updates only install over an app signed with the SAME key, so never lose or regenerate it.
