@@ -7,6 +7,16 @@ using UnityEngine;
 
 namespace GemPuzzle
 {
+    /// <summary>One finished level: which level, how long it took, and when.</summary>
+    [Serializable]
+    public class LevelClear
+    {
+        public int level;
+        public float seconds;
+        public int score;
+        public string when = "";
+    }
+
     /// <summary>Everything we remember about one player. Saved as stats.json in the player's own folder.</summary>
     [Serializable]
     public class PlayerStats
@@ -27,6 +37,7 @@ namespace GemPuzzle
         public int longestMatch;
         public int hints;                 // times the Hint button was pressed
         public double playSeconds;
+        public List<LevelClear> clears = new List<LevelClear>();   // every level finished, with its time
     }
 
     // Player profiles: each player has a folder in %AppData%\GemPuzzle\players\<name> holding
@@ -195,10 +206,23 @@ namespace GemPuzzle
             TryOfferContinue();
         }
 
+        /// <summary>Clock style m:ss (h:mm:ss over an hour), for level times.</summary>
+        private static string FmtClock(float s)
+        {
+            int t = Math.Max(0, (int)s);
+            return t >= 3600 ? $"{t / 3600}:{t / 60 % 60:00}:{t % 60:00}" : $"{t / 60}:{t % 60:00}";
+        }
+
         private static string FormatTime(double secs)
         {
             var t = TimeSpan.FromSeconds(secs);
             return t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes} min" : $"{t.Minutes} min {t.Seconds} s";
+        }
+
+        private static string FastestText(List<LevelClear> clears)
+        {
+            var f = clears.OrderBy(c => c.seconds).First();
+            return $"{FmtClock(f.seconds)} (level {f.level})";
         }
 
         // ---------- drawing ----------
@@ -283,6 +307,8 @@ namespace GemPuzzle
                 ("Tiles turned gold", hp.goldTiles.ToString("N0")),
                 ("Biggest combo", hp.biggestCombo > 0 ? "x" + hp.biggestCombo : "-"),
                 ("Longest match", hp.longestMatch > 0 ? hp.longestMatch + " gems" : "-"),
+                ("Fastest level", hp.clears != null && hp.clears.Count > 0 ? FastestText(hp.clears) : "-"),
+                ("Average level time", hp.clears != null && hp.clears.Count > 0 ? FmtClock(hp.clears.Average(c => c.seconds)) : "-"),
                 ("Time played", FormatTime(hp.playSeconds)),
                 ("Last played", string.IsNullOrEmpty(hp.lastPlayed) ? "-" : hp.lastPlayed),
             };

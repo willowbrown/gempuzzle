@@ -3,3 +3,14 @@ obj/
 .vs/
 *.user
 dist/
+
+# Unity generated files
+GemPuzzleUnity/Library/
+GemPuzzleUnity/Temp/
+GemPuzzleUnity/Logs/
+GemPuzzleUnity/UserSettings/
+GemPuzzleUnity/Build/
+GemPuzzleUnity/Build-mac/
+GemPuzzleUnity/*.csproj
+GemPuzzleUnity/*.sln
+GemPuzzleUnity/*.log

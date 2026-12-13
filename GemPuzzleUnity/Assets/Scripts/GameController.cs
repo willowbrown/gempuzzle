@@ -71,6 +71,7 @@ namespace GemPuzzle
 
         // overlay state (drawn with IMGUI)
         private bool _ovShow = true, _selShow;
+        private float _levelSecs; private bool _timing;
         private string _ovTitle = "Gem Puzzle", _ovText = "", _ovB1 = "Play";
         private string? _ovB2;
         private Action _ov1 = () => { }, _ov2 = () => { };
@@ -248,6 +249,7 @@ namespace GemPuzzle
             UpdateSparks(Time.deltaTime);
             UpdateHalo(t);
             if (_st != null && !_ovShow && !_selShow && !_playersShow && !_playersShow) _st.playSeconds += Time.unscaledDeltaTime;
+            if (_timing && !_ovShow && !_selShow && !_playersShow) _levelSecs += Time.unscaledDeltaTime;
             HandleInput();
             if (!_busy && !_ovShow && !_selShow && !_playersShow && _hint == null && _autoHint && Now - _lastAct > 9000) ShowHint();
             if (_testDir != null) TestStep();
@@ -495,6 +497,7 @@ namespace GemPuzzle
             Array.Clear(_flash, 0, _flash.Length);
             ClearFx();
             _sel = null; _hint = null; _busy = true;
+            _levelSecs = 0; _timing = false;
             for (int r = 0; r < N; r++) for (int c = 0; c < N; c++) _b.G[r, c]!.Y = r - N - 2;
             Float("Level " + n, .5f, .5f, 1.0f, new Color(1f, .9f, .54f));
             _ = RunSafe(async () =>
@@ -502,6 +505,7 @@ namespace GemPuzzle
                 await Tween(650, p => { for (int r = 0; r < N; r++) for (int c = 0; c < N; c++) _b.G[r, c]!.Y = (r - N - 2) + (N + 2) * p; });
                 for (int r = 0; r < N; r++) for (int c = 0; c < N; c++) _b.G[r, c]!.Y = r;
                 _busy = false; _lastAct = Now; SaveGame();
+                _timing = true;
             });
         }
 
@@ -634,7 +638,8 @@ namespace GemPuzzle
 
         private async Task LevelComplete()
         {
-            _busy = true;
+            _busy = true; _timing = false;
+            float levelTime = _levelSecs;
             Stat(x => x.levelsCompleted++);
             Tone((523, .35, 0, .5), (659, .35, .11, .5), (784, .35, .22, .5), (1047, .35, .33, .5), (1319, .5, .44, .5));
             Float("Level complete!", .5f, .5f, 1.1f, new Color(1f, .9f, .54f));
@@ -650,9 +655,20 @@ namespace GemPuzzle
             bonus += 500 + _level * 50;
             AddScore(bonus, null, null);
             await Task.Delay(400);
-            Unlock(_level + 1); SaveGame(true);
             int lvl = _level;
-            ShowOverlay($"Level {lvl} complete!", $"Bonus +{bonus}\nScore: {_score}", "Next level", () => StartLevel(lvl + 1));
+            // compare with this player's earlier clears of the same level, then record this one
+            float prevBest = -1;
+            if (_st != null)
+            {
+                foreach (var c in _st.clears) if (c.level == lvl && (prevBest < 0 || c.seconds < prevBest)) prevBest = c.seconds;
+                _st.clears.Add(new LevelClear { level = lvl, seconds = levelTime, score = _score, when = DateTime.Now.ToString("yyyy-MM-dd HH:mm") });
+            }
+            string timeLine = "Time: " + FmtClock(levelTime);
+            if (prevBest < 0) timeLine += "  (first clear)";
+            else if (levelTime < prevBest) timeLine += "  - new best!";
+            else timeLine += "  (best " + FmtClock(prevBest) + ")";
+            Unlock(_level + 1); SaveGame(true);
+            ShowOverlay($"Level {lvl} complete!", $"{timeLine}\nBonus +{bonus}\nScore: {_score}", "Next level", () => StartLevel(lvl + 1));
         }
 
         private void AddScore(int n, int? r, int? c)
@@ -726,7 +742,7 @@ namespace GemPuzzle
                 if (!fresh)
                     for (int r = 0; r < N; r++) for (int c = 0; c < N; c++) { types.Add(_b.G[r, c]!.T); tiles.Add(_b.Tiles[r, c]); }
                 File.WriteAllText(P("save.txt"),
-                    $"{(fresh ? _level + 1 : _level)} {_score} {(fresh ? _score : _levelStartScore)} {(fresh ? 1 : 0)}\n{string.Join(" ", types)}\n{string.Join(" ", tiles)}\n");
+                    $"{(fresh ? _level + 1 : _level)} {_score} {(fresh ? _score : _levelStartScore)} {(fresh ? 1 : 0)} {(fresh ? 0 : (int)(_levelSecs * 10))}\n{string.Join(" ", types)}\n{string.Join(" ", tiles)}\n");
             }
             catch { }
         }
@@ -739,6 +755,7 @@ namespace GemPuzzle
                 var lines = File.ReadAllLines(P("save.txt"));
                 var h = lines[0].Split(' ').Select(int.Parse).ToArray();
                 int level = h[0], score = h[1], startScore = h[2]; bool fresh = h[3] == 1;
+                float savedSecs = h.Length > 4 ? h[4] / 10f : 0f;   // older saves have no time
                 if (level < 1) return;
                 Unlock(level);
                 int[] types = fresh ? new int[0] : lines[1].Split(' ').Select(int.Parse).ToArray();
@@ -754,7 +771,7 @@ namespace GemPuzzle
                         _level = level; _levelStartScore = startScore;
                         Array.Clear(_flash, 0, _flash.Length); _sel = null; _hint = null; _lastAct = Now;
                         Float("Level " + level, .5f, .5f, 1.0f, new Color(1f, .9f, .54f));
-                        _busy = false;
+                        _busy = false; _levelSecs = savedSecs; _timing = true;
                     },
                     "New game", () => { try { File.Delete(P("save.txt")); } catch { } _score = 0; StartLevel(1); });
             }
@@ -955,10 +972,10 @@ namespace GemPuzzle
             DrawPlayerTag(W);
             // stats
             var rem = _b.Remaining();
-            string[] lab = { "LEVEL", "COMPLETED", "SCORE", "BEST", "TILES LEFT" };
-            string[] val = { _level.ToString(), Math.Max(0, _unlocked - 1).ToString(), _score.ToString(), _best.ToString(), rem.cells.ToString() };
-            float bw = (W - 28 - 4 * 8) / 5;
-            for (int i = 0; i < 5; i++)
+            string[] lab = { "LEVEL", "COMPLETED", "SCORE", "BEST", "TIME", "TILES LEFT" };
+            string[] val = { _level.ToString(), Math.Max(0, _unlocked - 1).ToString(), _score.ToString(), _best.ToString(), FmtClock(_levelSecs), rem.cells.ToString() };
+            float bw = (W - 28 - 5 * 8) / 6;
+            for (int i = 0; i < 6; i++)
             {
                 var rc = new Rect(14 + i * (bw + 8), 44, bw, 46);
                 GUI.Box(rc, GUIContent.none, _sBox);
