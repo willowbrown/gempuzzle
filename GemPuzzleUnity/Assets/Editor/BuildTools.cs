@@ -49,6 +49,54 @@ namespace GemPuzzle
             EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
         }
 
+        /// <summary>Builds an Android .apk (64-bit ARM, debug-signed) for sideloading onto a tablet. Run after Build() has created Assets/Scenes/Main.unity.</summary>
+        public static void BuildAndroid()
+        {
+            var nbt = UnityEditor.Build.NamedBuildTarget.Android;
+            PlayerSettings.companyName = "WilBrown Creative";
+            PlayerSettings.productName = "Gem Puzzle";
+            PlayerSettings.SetApplicationIdentifier(nbt, "net.wilbrown.gempuzzle");
+            PlayerSettings.SetScriptingBackend(nbt, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.Android.bundleVersionCode = 330;
+            PlayerSettings.bundleVersion = "3.3.0";
+
+            // Release signing: the key lives outside the project (and outside git) in <user>/GemPuzzleKeys/keystore-info.txt.
+            // Android updates only install over an app signed with the SAME key, so never lose or regenerate it.
+            var keyDir = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "GemPuzzleKeys");
+            var info = Path.Combine(keyDir, "keystore-info.txt");
+            if (!File.Exists(info)) throw new System.Exception("Release key not found: " + info);
+            string ks = "", alias = "", pw = "";
+            foreach (var line in File.ReadAllLines(info))
+            {
+                int eq = line.IndexOf('=');
+                if (eq < 0) continue;
+                var k = line.Substring(0, eq).Trim(); var v = line.Substring(eq + 1).Trim();
+                if (k == "keystore") ks = v; else if (k == "alias") alias = v; else if (k == "password") pw = v;
+            }
+            PlayerSettings.Android.useCustomKeystore = true;
+            PlayerSettings.Android.keystoreName = ks;
+            PlayerSettings.Android.keystorePass = pw;
+            PlayerSettings.Android.keyaliasName = alias;
+            PlayerSettings.Android.keyaliasPass = pw;
+            // Older, widely supported graphics mode: some tablets draw Vulkan UI text/buttons wrongly.
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
+            EditorUserBuildSettings.buildAppBundle = false;
+            Directory.CreateDirectory("Build-android");
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/Scenes/Main.unity" },
+                locationPathName = "Build-android/GemPuzzle.apk",
+                target = BuildTarget.Android,
+                targetGroup = BuildTargetGroup.Android,
+                options = BuildOptions.None,
+            });
+            Debug.Log("ANDROID BUILD RESULT: " + report.summary.result + " errors=" + report.summary.totalErrors + " size=" + report.summary.totalSize);
+            EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+        }
+
         /// <summary>Builds the macOS player (Intel + Apple Silicon) from the same scene. Run after Build() has created Assets/Scenes/Main.unity.</summary>
         public static void BuildMac()
         {

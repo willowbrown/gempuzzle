@@ -94,6 +94,13 @@ namespace GemPuzzle
 
         private void Awake()
         {
+            Application.logMessageReceived += (cond, stack, type) =>
+            {
+                if (type == LogType.Exception || type == LogType.Error)
+                    _logErr = cond.Length > 300 ? cond.Substring(0, 300) : cond;
+            };
+            // Android has no %AppData%; the app's own private storage folder is the place for players, stats and saves.
+            if (Application.platform == RuntimePlatform.Android) _root = Path.Combine(Application.persistentDataPath, "GemPuzzle");
             var args = Environment.GetCommandLineArgs();
             int ti = Array.IndexOf(args, "-gptest");
             if (ti >= 0 && ti + 1 < args.Length) { _testDir = args[ti + 1]; Directory.CreateDirectory(_testDir); _root = Path.Combine(_testDir, "appdata"); }
@@ -438,7 +445,7 @@ namespace GemPuzzle
 
         private void HandleInput()
         {
-            if (_busy || _ovShow || _selShow || _playersShow) { if (Input.GetMouseButtonUp(0)) _downCell = null; return; }
+            if (_busy || _ovShow || _selShow || _playersShow) { if (Input.GetMouseButtonUp(0)) { EndDrag(false); _downCell = null; } return; }
             Vector2 m = Input.mousePosition;
             if (Input.GetMouseButtonDown(0))
             {
@@ -451,18 +458,54 @@ namespace GemPuzzle
             }
             else if (Input.GetMouseButton(0) && _downCell != null)
             {
+                // The gem follows the finger along one axis (up to one cell) and its neighbour slides the other way.
                 Vector2 d = m - _downPos;
                 float cellPx = Mathf.Abs(_cam.WorldToScreenPoint(new Vector3(1, 3, 0)).x - _cam.WorldToScreenPoint(new Vector3(0, 3, 0)).x);
-                if (Mathf.Max(Mathf.Abs(d.x), Mathf.Abs(d.y)) < cellPx * .4f) return;
+                float along = Mathf.Max(Mathf.Abs(d.x), Mathf.Abs(d.y)) / cellPx;
+                if (_dragFrom == null && along < .12f) return;          // small dead zone so a tap is still a tap
                 var (r, c) = _downCell.Value;
                 var tgt = Mathf.Abs(d.x) > Mathf.Abs(d.y) ? (r, c + (d.x > 0 ? 1 : -1)) : (r + (d.y > 0 ? -1 : 1), c); // screen y is up
-                _downCell = null;
-                if (tgt.Item1 < 0 || tgt.Item1 >= N || tgt.Item2 < 0 || tgt.Item2 >= N) return;
-                _sel = null;
-                var from = (r, c);
-                _ = RunSafe(() => Attempt(from, tgt));
+                if (tgt.Item1 < 0 || tgt.Item1 >= N || tgt.Item2 < 0 || tgt.Item2 >= N) { EndDrag(false); return; }
+                if (_dragTo != tgt) { SetDragPose(0); _dragTo = tgt; }   // finger changed direction: put the old neighbour back
+                _dragFrom = (r, c); _sel = null;
+                _dragT = Mathf.Clamp01(along);
+                SetDragPose(_dragT);
+                if (_dragT >= .75f) EndDrag(true);                       // dragged most of the way: finish the swap now
             }
-            if (Input.GetMouseButtonUp(0)) _downCell = null;
+            if (Input.GetMouseButtonUp(0)) { EndDrag(_dragT >= .35f); _downCell = null; }
+        }
+
+        private (int r, int c)? _dragFrom, _dragTo;
+        private float _dragT;
+
+        private void SetDragPose(float t)
+        {
+            if (_dragFrom is not { } a || _dragTo is not { } b) return;
+            var ga = _b.G[a.r, a.c]; var gb = _b.G[b.r, b.c];
+            if (ga == null || gb == null) return;
+            ga.X = a.c + (b.c - a.c) * t; ga.Y = a.r + (b.r - a.r) * t;
+            gb.X = b.c + (a.c - b.c) * t; gb.Y = b.r + (a.r - b.r) * t;
+        }
+
+        /// <summary>Ends a finger drag: either finish the swap or spring both gems back.</summary>
+        private void EndDrag(bool commit)
+        {
+            if (_dragFrom is not { } a || _dragTo is not { } b) { _dragFrom = _dragTo = null; _dragT = 0; return; }
+            _dragFrom = _dragTo = null; _dragT = 0; _downCell = null; _sel = null;
+            if (commit) { _ = RunSafe(() => Attempt(a, b)); return; }
+            var ga = _b.G[a.r, a.c]; var gb = _b.G[b.r, b.c];
+            if (ga == null || gb == null) return;
+            _busy = true;
+            double ax = ga.X, ay = ga.Y, bx = gb.X, by = gb.Y;
+            _ = RunSafe(async () =>
+            {
+                await Tween(110, p =>
+                {
+                    ga.X = ax + (a.c - ax) * p; ga.Y = ay + (a.r - ay) * p;
+                    gb.X = bx + (b.c - bx) * p; gb.Y = by + (b.r - by) * p;
+                });
+                _busy = false; _lastAct = Now;
+            });
         }
 
         // ================= game flow =================
@@ -515,13 +558,15 @@ namespace GemPuzzle
             _sparks.Clear(); _floats.Clear();
         }
 
-        private async Task Slide(Gem g1, Gem g2)
+        /// <summary>Slides both gems from wherever they are now (possibly part-dragged) to the given cells.</summary>
+        private async Task Slide(Gem g1, Gem g2, (int r, int c) t1, (int r, int c) t2)
         {
             double ax = g1.X, ay = g1.Y, bx = g2.X, by = g2.Y;
+            double ex = t1.c, ey = t1.r, fx = t2.c, fy = t2.r;
             await Tween(170, p =>
             {
-                g1.X = ax + (bx - ax) * p; g1.Y = ay + (by - ay) * p;
-                g2.X = bx + (ax - bx) * p; g2.Y = by + (ay - by) * p;
+                g1.X = ax + (ex - ax) * p; g1.Y = ay + (ey - ay) * p;
+                g2.X = bx + (fx - bx) * p; g2.Y = by + (fy - by) * p;
             }, InOut);
         }
 
@@ -530,11 +575,11 @@ namespace GemPuzzle
             if (_busy) return;
             _busy = true; _sel = null; _hint = null; _lastAct = Now;
             var ga = _b.G[a.r, a.c]!; var gb = _b.G[b.r, b.c]!;
-            await Slide(ga, gb); _b.Swap(a, b);
+            await Slide(ga, gb, b, a); _b.Swap(a, b);
             if (!_b.HasMatch())
             {
                 Tone((180, .14, 0, .5), (150, .16, .08, .5));
-                await Slide(ga, gb); _b.Swap(a, b);
+                await Slide(ga, gb, a, b); _b.Swap(a, b);
                 _busy = false; return;
             }
             Stat(x => x.moves++);
@@ -909,7 +954,11 @@ namespace GemPuzzle
 
         private void InitGui()
         {
-            try { _font = Font.CreateDynamicFontFromOSFont(new[] { "Trebuchet MS", "Segoe UI", "Arial" }, 24); } catch { }
+            // Android has none of the Windows/Mac fonts, so there the OS lookup gives a font with no glyphs (blank buttons).
+            if (Application.platform != RuntimePlatform.Android)
+                try { _font = Font.CreateDynamicFontFromOSFont(new[] { "Trebuchet MS", "Segoe UI", "Arial" }, 24); } catch { }
+            if (_font == null)
+                try { _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); } catch { }
             _tGold = RoundTex(new Color(1f, .89f, .54f), new Color(.78f, .53f, .1f));
             _tGoldHi = RoundTex(new Color(1f, .94f, .68f), new Color(.88f, .62f, .16f));
             _tPurple = RoundTex(new Color(.29f, .23f, .47f), new Color(.2f, .15f, .35f));
@@ -959,7 +1008,31 @@ namespace GemPuzzle
             return GUI.Button(r, text, st) && !locked;
         }
 
+        private const string BuildTag = "3.3.0";
+        private string _guiErr = "", _logErr = "";
+        private GUIStyle? _sDiag;
+
         private void OnGUI()
+        {
+            try { DrawGui(); }
+            catch (Exception ex)
+            {
+                var st = (ex.StackTrace ?? "").Split('\n');
+                _guiErr = ex.GetType().Name + ": " + ex.Message + "\n" + string.Join("\n", st.Take(3));
+            }
+            // Diagnostics (build label + red error text) only in development builds, not in releases.
+            if (!Debug.isDebugBuild) return;
+            // Plain built-in style (no custom font), so this still shows if our own styles are the problem.
+            GUI.matrix = Matrix4x4.identity;
+            _sDiag ??= new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 55), wordWrap = true };
+            _sDiag.normal.textColor = new Color(1f, .6f, .6f);
+            string err = _guiErr.Length > 0 ? "GUI error: " + _guiErr : _logErr.Length > 0 ? "Error: " + _logErr : "";
+            if (err.Length > 0) GUI.Label(new Rect(8, Screen.height * .12f, Screen.width - 16, Screen.height * .5f), err, _sDiag);
+            _sDiag.normal.textColor = new Color(.8f, .8f, .9f);
+            GUI.Label(new Rect(8, Screen.height - _sDiag.fontSize * 2.2f, Screen.width / 2f, _sDiag.fontSize * 2f), "build " + BuildTag + (Application.platform == RuntimePlatform.Android ? " | font " + (_font != null ? _font.name : "none") : ""), _sDiag);
+        }
+
+        private void DrawGui()
         {
             MakeStyles();
             float s = _uiScale;
