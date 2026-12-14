@@ -32,6 +32,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutDir}
 OutputBaseFilename=ManaPuzzle-Setup
+SetupIconFile=ManaPuzzle.ico
 UninstallDisplayIcon={app}\ManaPuzzle.exe
 UninstallDisplayName=Mana Puzzle
 Compression=lzma2

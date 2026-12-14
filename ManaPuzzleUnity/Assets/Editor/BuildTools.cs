@@ -30,6 +30,7 @@ namespace GemPuzzle
 
             PlayerSettings.companyName = "WilBrown Creative";
             PlayerSettings.productName = "Mana Puzzle";
+            IconTools.Apply();
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.defaultScreenWidth = 1280;
             PlayerSettings.defaultScreenHeight = 960;
@@ -52,6 +53,7 @@ namespace GemPuzzle
         /// <summary>Builds an Android .apk (64-bit ARM, debug-signed) for sideloading onto a tablet. Run after Build() has created Assets/Scenes/Main.unity.</summary>
         public static void BuildAndroid()
         {
+            IconTools.Apply();
             var nbt = UnityEditor.Build.NamedBuildTarget.Android;
             PlayerSettings.companyName = "WilBrown Creative";
             PlayerSettings.productName = "Mana Puzzle";
@@ -105,6 +107,7 @@ namespace GemPuzzle
         /// <summary>Builds the macOS player (Intel + Apple Silicon) from the same scene. Run after Build() has created Assets/Scenes/Main.unity.</summary>
         public static void BuildMac()
         {
+            IconTools.Apply();
             Directory.CreateDirectory("Build-mac");
             UnityEditor.OSXStandalone.UserBuildSettings.architecture = UnityEditor.Build.OSArchitecture.x64ARM64;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

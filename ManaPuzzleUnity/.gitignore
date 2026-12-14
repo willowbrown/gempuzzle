@@ -10,3 +10,4 @@ UserSettings/
 *.csproj
 *.sln
 *.log
+.utmp/
