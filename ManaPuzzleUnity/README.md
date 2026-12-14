@@ -20,7 +20,7 @@ The installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php) from
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 "/DSourceDir=$PWD\ManaPuzzleUnity\Build" "/DOutDir=$PWD\dist" ManaPuzzleUnity\installer\ManaPuzzle.iss
 ```
 
-This makes `dist\ManaPuzzle-Setup.exe`. It installs for just you (no admin rights needed), adds a Start menu entry, offers an optional desktop shortcut, and has its own app ID, so it installs alongside Gem Puzzle.
+This makes `dist\ManaPuzzle-Setup.exe`. The Releases page also offers it as `ManaPuzzle-Setup.zip` (just the same installer zipped, for browsers and mail programs that block `.exe` downloads); make that with `Compress-Archive -Path dist\ManaPuzzle-Setup.exe -DestinationPath dist\ManaPuzzle-Setup.zip`. It installs for just you (no admin rights needed), adds a Start menu entry, offers an optional desktop shortcut, and has its own app ID, so it installs alongside Gem Puzzle.
 
 ## Android
 

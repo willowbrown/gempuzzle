@@ -44,7 +44,7 @@ The installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php) from
 
 A spin-off with the same rules and features but flat Magic-style mana tokens instead of gems.
 
-- **Windows and Android:** download `ManaPuzzle-Setup.exe` or `ManaPuzzle.apk` from the [Mana Puzzle release](../../releases/tag/mana-v1.0.0). The Unity project and build notes are in [`ManaPuzzleUnity`](ManaPuzzleUnity).
+- **Windows and Android:** download `ManaPuzzle-Setup.exe` (or `ManaPuzzle-Setup.zip`, the same installer zipped for browsers and mail programs that block `.exe` files) or `ManaPuzzle.apk` from the [Mana Puzzle release](../../releases/tag/mana-v1.0.0). The Unity project and build notes are in [`ManaPuzzleUnity`](ManaPuzzleUnity).
 - **In a browser:** [play it online](https://wilbrown.net/manapuzzle/play/) (nothing to install, works on phones too). The source is [`ManaPuzzle/index.html`](ManaPuzzle), a single self-contained file you can also open straight from disk.
 
 Fan-made tribute, not affiliated with or endorsed by Wizards of the Coast.
