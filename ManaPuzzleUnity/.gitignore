@@ -1,0 +1,12 @@
+Library/
+Temp/
+Logs/
+obj/
+Build/
+Build-android/
+Build-mac/
+UserSettings/
+.vs/
+*.csproj
+*.sln
+*.log
