@@ -40,6 +40,15 @@ Unity.exe -batchmode -quit -projectPath GemPuzzleUnity -executeMethod GemPuzzle.
 
 The installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php) from `GemPuzzleUnity/installer/GemPuzzle.iss` (the build command is at the top of that file).
 
+## Mana Puzzle
+
+A spin-off with the same rules and features but flat Magic-style mana tokens instead of gems.
+
+- **Windows and Android:** download `ManaPuzzle-Setup.exe` or `ManaPuzzle.apk` from the [Mana Puzzle release](../../releases/tag/mana-v1.0.0). The Unity project and build notes are in [`ManaPuzzleUnity`](ManaPuzzleUnity).
+- **In a browser:** [`ManaPuzzle/index.html`](ManaPuzzle) is a single self-contained file. Open it in any browser to play.
+
+Fan-made tribute, not affiliated with or endorsed by Wizards of the Coast.
+
 ## Older versions
 
 Versions 1.x and 2.x (WinForms and WPF 3D) are still in the `GemPuzzle` folder and on the Releases page.
