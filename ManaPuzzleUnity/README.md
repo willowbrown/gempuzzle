@@ -12,4 +12,14 @@ Open this folder in Unity 6 (6000.6.12f1) and choose **Mana Puzzle > Build Windo
 Unity.exe -batchmode -quit -projectPath ManaPuzzleUnity -executeMethod GemPuzzle.BuildTools.Build
 ```
 
+## Windows installer
+
+The installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php) from `installer/ManaPuzzle.iss`, using the player that **Mana Puzzle > Build Windows player** puts in `Build`. From PowerShell, in the repository root:
+
+```
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 "/DSourceDir=$PWD\ManaPuzzleUnity\Build" "/DOutDir=$PWD\dist" ManaPuzzleUnity\installer\ManaPuzzle.iss
+```
+
+This makes `dist\ManaPuzzle-Setup.exe`. It installs for just you (no admin rights needed), adds a Start menu entry, offers an optional desktop shortcut, and has its own app ID, so it installs alongside Gem Puzzle.
+
 Fan-made tribute, not affiliated with or endorsed by Wizards of the Coast. Magic: The Gathering and its mana symbols are trademarks of Wizards of the Coast LLC; the symbols here are original drawings.
