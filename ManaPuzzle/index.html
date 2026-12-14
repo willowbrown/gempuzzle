@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Mana Puzzle</title>
+<style>
+  :root { --gold:#f5bf4a; --ink:#e9e4f7; --panel:#1d1a33; --panel2:#2a2648; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:radial-gradient(ellipse at 50% 20%,#2b2550 0%,#14112a 70%); color:var(--ink);
+    font-family:Georgia,"Palatino Linotype",serif; -webkit-user-select:none; user-select:none; }
+  #app { display:flex; gap:22px; justify-content:center; align-items:flex-start; padding:18px; max-width:1100px; margin:0 auto; flex-wrap:wrap; }
+  #boardWrap { position:relative; width:min(92vw,calc(100vh - 36px),680px); flex:0 0 auto; }
+  canvas { display:block; width:100%; border-radius:14px; box-shadow:0 10px 40px #000a; touch-action:none; cursor:pointer; }
+  aside { flex:1 1 250px; min-width:240px; max-width:340px; }
+  h1 { margin:4px 0 2px; font-size:34px; letter-spacing:2px; color:var(--gold); text-shadow:0 2px 0 #000a; }
+  .sub { margin:0 0 14px; opacity:.7; font-size:13px; font-style:italic; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
+  .stat { background:var(--panel); border:1px solid #3b3566; border-radius:8px; padding:7px 10px; }
+  .stat b { display:block; font-size:11px; letter-spacing:1.5px; opacity:.65; font-weight:normal; }
+  .stat span { font-size:22px; color:#fff; }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  button { font:inherit; font-size:15px; color:var(--ink); background:linear-gradient(#3a3465,#2a2648); border:1px solid #5b5391;
+    border-radius:8px; padding:10px 6px; cursor:pointer; }
+  button:hover:not(:disabled) { background:linear-gradient(#4a4380,#352f5c); border-color:var(--gold); }
+  button:disabled { opacity:.35; cursor:default; }
+  .legend { display:flex; gap:6px; margin-top:16px; flex-wrap:wrap; }
+  .legend canvas { width:34px; height:34px; box-shadow:none; border-radius:0; cursor:default; }
+  .how { margin-top:14px; font-size:13px; line-height:1.45; opacity:.8; }
+  .fine { margin-top:14px; font-size:11px; opacity:.5; line-height:1.4; }
+  #ov { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:#0b0818bb; border-radius:14px; backdrop-filter:blur(2px); }
+  #ov[hidden] { display:none; }
+  .card { background:linear-gradient(#2d2852,#1d1a33); border:2px solid var(--gold); border-radius:14px; padding:22px 26px; text-align:center; width:min(86%,420px); box-shadow:0 10px 40px #000c; }
+  .card h2 { margin:0 0 8px; color:var(--gold); font-size:28px; }
+  .card p { margin:0 0 16px; white-space:pre-line; line-height:1.5; }
+  .card .row { display:flex; gap:10px; justify-content:center; }
+  .card button { padding:10px 18px; }
+  .grid { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:14px; max-height:46vh; overflow:auto; }
+  .grid button { padding:10px 0; }
+  .grid button.cur { border-color:var(--gold); color:var(--gold); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="boardWrap">
+    <canvas id="cv"></canvas>
+    <div id="ov" hidden><div class="card" id="card"></div></div>
+  </div>
+  <aside>
+    <h1>MANA PUZZLE</h1>
+    <p class="sub">A match-3 of the five colors of mana</p>
+    <div class="stats">
+      <div class="stat"><b>LEVEL</b><span id="sLevel">1</span></div>
+      <div class="stat"><b>COMPLETED</b><span id="sDone">0</span></div>
+      <div class="stat"><b>SCORE</b><span id="sScore">0</span></div>
+      <div class="stat"><b>BEST</b><span id="sBest">0</span></div>
+      <div class="stat"><b>TIME</b><span id="sTime">0:00</span></div>
+      <div class="stat"><b>TILES LEFT</b><span id="sLeft">0</span></div>
+    </div>
+    <div class="btns">
+      <button id="bHint">Hint</button>
+      <button id="bRestart">Restart</button>
+      <button id="bLevels">Levels</button>
+      <button id="bSound">Sound: on</button>
+      <button id="bAuto" style="grid-column:span 2">Auto hint: on</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="how">Click a symbol, then a neighbouring one (or drag) to swap. Line up three or more of the same mana to gild the tiles beneath. <b style="color:#6aa6ff">Blue-framed</b> tiles need two matches. Gild every tile to clear the level.</div>
+    <div class="fine">Fan-made tribute. Not affiliated with or endorsed by Wizards of the Coast. Magic: The Gathering and its mana symbols are trademarks of Wizards of the Coast LLC; the icons here are original drawings.</div>
+  </aside>
+</div>
+
+<script>
+"use strict";
+// ================= rules (port of the Gem Puzzle board) =================
+const N = 8;
+const PATTERNS = [
+  (r,c) => r >= 6,
+  (r,c) => r === c || r + c === N - 1,
+  (r,c) => r >= 1 && r <= 6 && c >= 1 && c <= 6 && (r === 1 || r === 6 || c === 1 || c === 6),
+  (r,c) => c === 3 || c === 4 || r === 3 || r === 4,
+  (r,c) => r === 0 || c === 0 || r === N - 1 || c === N - 1,
+  (r,c) => (r + c) % 2 === 0,
+  (r,c) => Math.abs(r - 3.5) + Math.abs(c - 3.5) <= 4,
+  (r,c) => true,
+];
+const rnd = n => Math.floor(Math.random() * n);
+
+class Board {
+  constructor() {
+    this.G = Array.from({length:N}, () => Array(N).fill(null));
+    this.Tiles = Array.from({length:N}, () => Array(N).fill(0));
+    this.Req = Array.from({length:N}, () => Array(N).fill(0));
+    this.nTypes = 6;
+  }
+  newGem(t, r, c) { return { t, x:c, y:r, s:1, a:1 }; }
+  loadLevel(n, fill = true) {
+    this.nTypes = n >= 6 ? 7 : 6;
+    const pat = PATTERNS[(n - 1) % PATTERNS.length];
+    const loop = Math.floor((n - 1) / PATTERNS.length);
+    const dbl = Math.min(0.35, Math.max(0, (n - 4) * 0.03));
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      let L = 0;
+      if (pat(r,c) || (loop > 0 && (r*5 + c*3 + n) % 11 === 0)) {
+        L = 1;
+        const h = Math.imul(r*31 + c*17 + n*13 + 1, 2654435761) >>> 0;
+        if (h % 100 / 100 < dbl) L = 2;
+      }
+      this.Req[r][c] = this.Tiles[r][c] = L;
+    }
+    if (fill) this.fill();
+  }
+  restore(level, types, tiles) {
+    if (types.length !== N*N || tiles.length !== N*N) return false;
+    this.loadLevel(level, false);
+    for (let i = 0; i < N*N; i++) {
+      const r = (i / N) | 0, c = i % N;
+      if (!(types[i] >= 0 && types[i] < this.nTypes) || !(tiles[i] >= 0 && tiles[i] <= this.Req[r][c])) return false;
+      this.Tiles[r][c] = tiles[i];
+      this.G[r][c] = this.newGem(types[i], r, c);
+    }
+    return !this.hasMatch();
+  }
+  remaining() {
+    let cells = 0;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (this.Tiles[r][c] > 0) cells++;
+    return cells;
+  }
+  fill() {
+    do {
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        let t, tries = 0;
+        do { t = rnd(this.nTypes); tries++; }
+        while (tries < 30 && ((c >= 2 && this.G[r][c-1].t === t && this.G[r][c-2].t === t) ||
+                              (r >= 2 && this.G[r-1][c].t === t && this.G[r-2][c].t === t)));
+        this.G[r][c] = this.newGem(t, r, c);
+      }
+    } while (this.hasMatch() || this.findMoves().length === 0);
+  }
+  findMatches() {
+    const mark = Array.from({length:N}, () => Array(N).fill(false)), groups = [];
+    for (let r = 0; r < N; r++) {
+      let c = 0;
+      while (c < N) {
+        const g = this.G[r][c]; let e = c + 1;
+        if (g) while (e < N && this.G[r][e] && this.G[r][e].t === g.t) e++;
+        if (g && e - c >= 3) { for (let k = c; k < e; k++) mark[r][k] = true; groups.push(e - c); }
+        c = e;
+      }
+    }
+    for (let c = 0; c < N; c++) {
+      let r = 0;
+      while (r < N) {
+        const g = this.G[r][c]; let e = r + 1;
+        if (g) while (e < N && this.G[e][c] && this.G[e][c].t === g.t) e++;
+        if (g && e - r >= 3) { for (let k = r; k < e; k++) mark[k][c] = true; groups.push(e - r); }
+        r = e;
+      }
+    }
+    const cells = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (mark[r][c]) cells.push([r, c]);
+    return { cells, groups };
+  }
+  hasMatch() { return this.findMatches().cells.length > 0; }
+  swap(a, b) { const t = this.G[a[0]][a[1]]; this.G[a[0]][a[1]] = this.G[b[0]][b[1]]; this.G[b[0]][b[1]] = t; }
+  findMoves() {
+    const mv = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++)
+      for (const [dr, dc] of [[0,1],[1,0]]) {
+        const r2 = r + dr, c2 = c + dc;
+        if (r2 >= N || c2 >= N) continue;
+        this.swap([r,c], [r2,c2]);
+        const ok = this.hasMatch();
+        this.swap([r,c], [r2,c2]);
+        if (ok) mv.push([[r,c], [r2,c2]]);
+      }
+    return mv;
+  }
+  reshuffle() {
+    const ts = this.G.flat().map(g => g.t);
+    for (let tries = 0; tries < 200; tries++) {
+      for (let i = ts.length - 1; i > 0; i--) { const j = rnd(i + 1); [ts[i], ts[j]] = [ts[j], ts[i]]; }
+      let k = 0;
+      for (const row of this.G) for (const g of row) g.t = ts[k++];
+      if (!this.hasMatch() && this.findMoves().length > 0) return;
+    }
+    this.fill();
+  }
+}
+
+// ================= mana tokens =================
+// 0 white, 1 blue, 2 black, 3 red, 4 green, 5 colorless, 6 snow
+const MANA = [
+  { name:'Plains',   bg:'#f7efc8', edge:'#b9a35a', ink:'#6a5420' },
+  { name:'Island',   bg:'#a6d3f0', edge:'#3f86b8', ink:'#0a3a66' },
+  { name:'Swamp',    bg:'#9d919b', edge:'#3e3340', ink:'#150f17' },
+  { name:'Mountain', bg:'#f4a283', edge:'#c0502c', ink:'#5a1306' },
+  { name:'Forest',   bg:'#9ed3a2', edge:'#3f8a4c', ink:'#0e4a1d' },
+  { name:'Wastes',   bg:'#d3d6db', edge:'#7c818c', ink:'#383b44' },
+  { name:'Snow',     bg:'#cdeeff', edge:'#5aa6cc', ink:'#1f6286' },
+];
+const P = {
+  drop:  new Path2D('M50 8 C50 8 22 44 22 63 A28 28 0 0 0 78 63 C78 44 50 8 50 8 Z'),
+  flame: new Path2D('M53 6 C57 28 78 40 78 62 C78 80 66 92 50 92 C34 92 22 80 22 62 C22 49 31 41 36 29 C38 38 42 42 46 43 C45 30 48 17 53 6 Z'),
+  tree:  new Path2D('M50 6 L70 34 L60 34 L78 60 L57 60 L57 92 L43 92 L43 60 L22 60 L40 34 L30 34 Z'),
+  skull: new Path2D('M50 8 C27 8 17 26 19 45 C20 55 27 60 31 64 L31 82 L69 82 L69 64 C73 60 80 55 81 45 C83 26 73 8 50 8 Z'),
+  diamond: new Path2D('M50 8 L84 50 L50 92 L16 50 Z'),
+};
+// Glyphs are drawn in a 100x100 box.
+function glyph(g, t, m) {
+  g.fillStyle = g.strokeStyle = m.ink;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  switch (t) {
+    case 0: // sun
+      g.beginPath(); g.arc(50, 50, 17, 0, 7); g.fill();
+      g.lineWidth = 8;
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
+        g.beginPath(); g.moveTo(50 + c*28, 50 + s*28); g.lineTo(50 + c*42, 50 + s*42); g.stroke();
+      }
+      break;
+    case 1: g.fill(P.drop); break;
+    case 2:
+      g.fill(P.skull);
+      g.fillStyle = m.bg;
+      g.beginPath(); g.arc(37, 45, 9.5, 0, 7); g.arc(63, 45, 9.5, 0, 7); g.fill();
+      g.beginPath(); g.moveTo(50, 52); g.lineTo(44, 66); g.lineTo(56, 66); g.closePath(); g.fill();
+      g.strokeStyle = m.bg; g.lineWidth = 3.5;
+      for (const x of [41, 50, 59]) { g.beginPath(); g.moveTo(x, 73); g.lineTo(x, 82); g.stroke(); }
+      break;
+    case 3: g.fill(P.flame); break;
+    case 4: g.fill(P.tree); break;
+    case 5: g.fill(P.diamond); break;
+    case 6: // snowflake
+      g.lineWidth = 6.5;
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3;
+        g.save(); g.translate(50, 50); g.rotate(a);
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -40);
+        g.moveTo(0, -24); g.lineTo(-10, -34); g.moveTo(0, -24); g.lineTo(10, -34);
+        g.stroke(); g.restore();
+      }
+      break;
+  }
+}
+function drawToken(g, t, cx, cy, rad) {
+  const m = MANA[t];
+  const grd = g.createRadialGradient(cx - rad*.35, cy - rad*.4, rad*.1, cx, cy, rad);
+  grd.addColorStop(0, '#ffffff'); grd.addColorStop(.25, m.bg); grd.addColorStop(1, m.edge);
+  g.save();
+  g.shadowColor = '#0009'; g.shadowBlur = rad*.25; g.shadowOffsetY = rad*.12;
+  g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.fillStyle = grd; g.fill();
+  g.restore();
+  g.lineWidth = rad*.09; g.strokeStyle = m.ink; g.globalAlpha *= .85; g.stroke(); g.globalAlpha /= .85;
+  g.save();
+  g.translate(cx - rad*.62, cy - rad*.6); g.scale(rad*1.24/100, rad*1.24/100);
+  glyph(g, t, m);
+  g.restore();
+  // glossy highlight
+  g.save();
+  g.beginPath(); g.ellipse(cx - rad*.2, cy - rad*.52, rad*.5, rad*.2, -.35, 0, 7);
+  g.fillStyle = '#ffffff55'; g.fill();
+  g.restore();
+}
+
+// ================= game =================
+const cv = document.getElementById('cv'), g = cv.getContext('2d');
+const B = new Board();
+let level = 1, score = 0, levelStartScore = 0, best = 0, unlocked = 1;
+let busy = true, sel = null, hint = null, hintAt = 0, lastAct = performance.now();
+let levelSecs = 0, timing = false, autoHint = true, muted = false, overlayOpen = false;
+let parts = [], floats = [], flash = Array.from({length:N}, () => Array(N).fill(0));
+let cell = 80, dpr = 1;
+const KEY = 'manapuzzle.v1';
+
+const ease = p => p < .5 ? 2*p*p : 1 - Math.pow(-2*p + 2, 2) / 2;
+function tween(ms, fn) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    const step = now => { const p = Math.min(1, (now - t0) / ms); fn(p); p < 1 ? requestAnimationFrame(step) : res(); };
+    requestAnimationFrame(step);
+  });
+}
+async function settle(ms) {
+  const items = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const gm = B.G[r][c]; if (gm) items.push([gm, gm.x, gm.y, c, r]); }
+  await tween(ms, p => { const e = ease(p); for (const [gm, x0, y0, x1, y1] of items) { gm.x = x0 + (x1 - x0)*e; gm.y = y0 + (y1 - y0)*e; } });
+}
+
+// ---- sound ----
+let ac = null;
+function tone(f, d, type = 'sine', v = .07, delay = 0) {
+  if (muted) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const t = ac.currentTime + delay, o = ac.createOscillator(), gn = ac.createGain();
+    o.type = type; o.frequency.value = f;
+    gn.gain.setValueAtTime(v, t); gn.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(gn).connect(ac.destination); o.start(t); o.stop(t + d);
+  } catch {}
+}
+const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7, 1318.5];
+
+// ---- layout ----
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth;
+  cv.style.height = w + 'px';
+  cv.width = cv.height = Math.round(w * dpr);
+  cell = cv.width / N;
+}
+window.addEventListener('resize', resize);
+
+// ---- drawing ----
+function draw(now) {
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.fillStyle = '#100d22'; g.fillRect(0, 0, cv.width, cv.height);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const x = c*cell, y = r*cell, req = B.Req[r][c], L = B.Tiles[r][c];
+    g.fillStyle = (r + c) % 2 ? '#17142e' : '#1b1836'; g.fillRect(x, y, cell, cell);
+    if (req > 0) {
+      const pad = cell*.04;
+      if (L === 0) {
+        const gd = g.createLinearGradient(x, y, x + cell, y + cell);
+        gd.addColorStop(0, '#fff0a8'); gd.addColorStop(.5, '#e2a931'); gd.addColorStop(1, '#a8741a');
+        g.fillStyle = gd; g.fillRect(x + pad, y + pad, cell - pad*2, cell - pad*2);
+        g.strokeStyle = '#fff3'; g.lineWidth = cell*.03; g.strokeRect(x + pad*2, y + pad*2, cell - pad*4, cell - pad*4);
+      } else {
+        g.fillStyle = '#4a4672'; g.fillRect(x + pad, y + pad, cell - pad*2, cell - pad*2);
+        g.fillStyle = '#5c5788'; g.fillRect(x + pad, y + pad, cell - pad*2, cell*.12);
+        if (L === 2) { g.strokeStyle = '#5b9bff'; g.lineWidth = cell*.07; g.strokeRect(x + pad*2, y + pad*2, cell - pad*4, cell - pad*4); }
+      }
+    }
+    if (flash[r][c] > 0) { g.fillStyle = `rgba(255,236,150,${flash[r][c]*.6})`; g.fillRect(x, y, cell, cell); flash[r][c] = Math.max(0, flash[r][c] - .03); }
+  }
+  // hint pulse + selection
+  const hintOn = hint && !overlayOpen;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const gm = B.G[r][c]; if (!gm) continue;
+    const isSel = sel && sel[0] === r && sel[1] === c;
+    const isHint = hintOn && ((hint[0][0] === r && hint[0][1] === c) || (hint[1][0] === r && hint[1][1] === c));
+    let sc = gm.s;
+    if (isHint) sc *= 1 + .1*Math.abs(Math.sin(now/180));
+    if (isSel) sc *= 1.08;
+    const cx = (gm.x + .5)*cell, cy = (gm.y + .5)*cell;
+    if (isSel || isHint) {
+      g.beginPath(); g.arc(cx, cy, cell*.47*sc, 0, 7);
+      g.strokeStyle = isSel ? '#fff' : '#ffe27a'; g.lineWidth = cell*.05; g.stroke();
+    }
+    g.globalAlpha = gm.a;
+    drawToken(g, gm.t, cx, cy, cell*.4*sc);
+    g.globalAlpha = 1;
+  }
+  // particles
+  parts = parts.filter(p => p.life > 0);
+  for (const p of parts) {
+    p.x += p.vx; p.y += p.vy; p.vy += .12*dpr; p.life -= .025;
+    g.globalAlpha = Math.max(0, p.life); g.fillStyle = p.col;
+    g.beginPath(); g.arc(p.x, p.y, p.r*dpr, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
+  // floating text
+  floats = floats.filter(f => now - f.t0 < f.dur);
+  for (const f of floats) {
+    const p = (now - f.t0) / f.dur;
+    g.globalAlpha = p < .7 ? 1 : 1 - (p - .7)/.3;
+    g.font = `bold ${Math.round(cell*f.size)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = cell*.08; g.strokeStyle = '#000c'; g.lineJoin = 'round';
+    const y = f.y*cell - p*cell*.6;
+    g.strokeText(f.text, f.x*cell, y); g.fillStyle = f.col; g.fillText(f.text, f.x*cell, y);
+  }
+  g.globalAlpha = 1;
+}
+function float(text, x, y, size, col, dur = 1000) { floats.push({ text, x, y, size, col, dur, t0: performance.now() }); }
+function burst(r, c, col, n = 8) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random()*6.283, s = (1 + Math.random()*3)*dpr;
+    parts.push({ x:(c + .5)*cell, y:(r + .5)*cell, vx:Math.cos(a)*s, vy:Math.sin(a)*s - 1.5*dpr, r:2 + Math.random()*3, life:1, col });
+  }
+}
+
+function frame(now) {
+  draw(now);
+  const dt = 1/60;
+  if (timing && !busy && !overlayOpen) levelSecs += dt;
+  if (!busy && !overlayOpen && !hint && autoHint && now - lastAct > 9000) showHint();
+  updateHud();
+  requestAnimationFrame(frame);
+}
+const $ = id => document.getElementById(id);
+const clock = s => { s = Math.floor(s); return Math.floor(s/60) + ':' + String(s % 60).padStart(2, '0'); };
+function updateHud() {
+  $('sLevel').textContent = level; $('sDone').textContent = Math.max(0, unlocked - 1);
+  $('sScore').textContent = score; $('sBest').textContent = best;
+  $('sTime').textContent = clock(levelSecs); $('sLeft').textContent = B.remaining();
+}
+
+// ---- game flow ----
+function showHint() {
+  const mv = B.findMoves();
+  if (!mv.length) return;
+  hint = mv[rnd(mv.length)]; hintAt = performance.now();
+}
+function addScore(n) { score += n; if (score > best) best = score; }
+
+async function startLevel(n) {
+  busy = true; level = n; levelStartScore = score; unlocked = Math.max(unlocked, n);
+  B.loadLevel(n); sel = null; hint = null; levelSecs = 0; timing = false;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const gm = B.G[r][c]; gm.y = r - N - 1 - (N - r)*.15; }
+  float('Level ' + n, N/2, N/2, .7, '#ffe48a', 1400);
+  tone(392, .25, 'triangle'); tone(523, .3, 'triangle', .07, .12);
+  await settle(700);
+  lastAct = performance.now(); busy = false; save();
+}
+
+async function trySwap(a, b) {
+  if (busy || overlayOpen) return;
+  busy = true; sel = null; hint = null; lastAct = performance.now();
+  B.swap(a, b); await settle(160);
+  if (!B.hasMatch()) {
+    tone(180, .15, 'square', .04);
+    B.swap(a, b); await settle(160);
+    busy = false; return;
+  }
+  timing = true;
+  await resolve();
+}
+
+async function resolve() {
+  let combo = 0;
+  for (;;) {
+    const { cells, groups } = B.findMatches();
+    if (!cells.length) break;
+    combo++;
+    let pts = 0;
+    for (const n of groups) pts += (10*n + (n - 3)*25);
+    pts *= combo;
+    let mr = 0, mc = 0;
+    for (const [r, c] of cells) {
+      mr += r; mc += c;
+      burst(r, c, MANA[B.G[r][c].t].edge);
+      if (B.Tiles[r][c] > 0) {
+        B.Tiles[r][c]--;
+        if (B.Tiles[r][c] === 0) { flash[r][c] = 1; burst(r, c, '#ffd75a', 6); pts += 25; }
+      }
+    }
+    mr /= cells.length; mc /= cells.length;
+    addScore(pts);
+    float('+' + pts, mc + .5, mr + .5, .42, '#fff');
+    if (combo > 1) float('Combo x' + combo + '!', N/2, 1.2 + combo*.3, .5, '#ffd45e', 1100);
+    const f = SCALE[Math.min(combo - 1, SCALE.length - 1)];
+    tone(f, .22, 'triangle', .08); tone(f*1.5, .22, 'sine', .04, .05);
+    const gs = cells.map(([r, c]) => B.G[r][c]);
+    await tween(240, p => { for (const gm of gs) { gm.s = 1 + .15*Math.sin(p*Math.PI) - p*.7; gm.a = 1 - p; } });
+    for (const [r, c] of cells) B.G[r][c] = null;
+    let maxd = 0;
+    for (let c = 0; c < N; c++) {
+      let w = N - 1;
+      for (let r = N - 1; r >= 0; r--) {
+        const gm = B.G[r][c];
+        if (gm) { B.G[w][c] = gm; if (w !== r) { B.G[r][c] = null; maxd = Math.max(maxd, w - r); } w--; }
+      }
+      for (let r = w; r >= 0; r--) {
+        const gm = B.newGem(rnd(B.nTypes), r, c);
+        gm.y = -1 - (w - r); B.G[r][c] = gm; maxd = Math.max(maxd, r - gm.y);
+      }
+    }
+    await settle(Math.min(520, 120 + 55*maxd));
+  }
+  if (B.remaining() === 0) { await levelComplete(); return; }
+  if (B.findMoves().length === 0) {
+    float('No moves - reshuffling', N/2, N/2, .42, '#9ad0ff', 1400);
+    tone(300, .3, 'sine', .06);
+    await tween(250, p => { for (const row of B.G) for (const gm of row) gm.s = 1 - p; });
+    B.reshuffle();
+    await tween(300, p => { for (const row of B.G) for (const gm of row) gm.s = p; });
+  }
+  lastAct = performance.now(); save(); busy = false;
+}
+
+async function levelComplete() {
+  busy = true; timing = false;
+  const bonus = 500 + level*50; addScore(bonus);
+  const lvl = level, secs = levelSecs;
+  let rec = {}; try { rec = JSON.parse(localStorage.getItem(KEY + '.times') || '{}'); } catch {}
+  let line = 'Time: ' + clock(secs);
+  if (rec[lvl] == null) rec[lvl] = secs;
+  else if (secs < rec[lvl]) { line += '  - new best!'; rec[lvl] = secs; }
+  else line += '  (best ' + clock(rec[lvl]) + ')';
+  try { localStorage.setItem(KEY + '.times', JSON.stringify(rec)); } catch {}
+  unlocked = Math.max(unlocked, lvl + 1);
+  for (const [i, f] of [523, 659, 784, 1047].entries()) tone(f, .4, 'triangle', .08, i*.12);
+  for (let i = 0; i < 60; i++) burst(rnd(N), rnd(N), '#ffd75a', 1);
+  saveFresh(lvl + 1);
+  showOverlay('Level ' + lvl + ' complete!', `${line}\nBonus +${bonus}\nScore: ${score}`, [['Next level', () => startLevel(lvl + 1)]]);
+}
+
+// ---- save / load ----
+function stateObj(fresh, lvl) {
+  const o = { level: lvl ?? level, score, levelStartScore: fresh ? score : levelStartScore, best, unlocked, muted, autoHint, fresh: !!fresh };
+  if (!fresh) { o.types = B.G.flat().map(x => x.t); o.tiles = B.Tiles.flat(); o.secs = levelSecs; }
+  return o;
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(stateObj(false))); } catch {} }
+function saveFresh(next) { try { localStorage.setItem(KEY, JSON.stringify(stateObj(true, next))); } catch {} }
+
+// ---- overlays ----
+function showOverlay(title, text, buttons) {
+  overlayOpen = true; hint = null;
+  const card = $('card'); card.innerHTML = '';
+  card.append(Object.assign(document.createElement('h2'), { textContent: title }));
+  card.append(Object.assign(document.createElement('p'), { textContent: text }));
+  const row = document.createElement('div'); row.className = 'row';
+  for (const [label, fn] of buttons) {
+    const b = Object.assign(document.createElement('button'), { textContent: label });
+    b.onclick = () => { hideOverlay(); fn(); }; row.append(b);
+  }
+  card.append(row); $('ov').hidden = false;
+}
+function hideOverlay() { $('ov').hidden = true; overlayOpen = false; lastAct = performance.now(); }
+function showLevels() {
+  if (busy && !overlayOpen) return;
+  overlayOpen = true; hint = null;
+  const card = $('card'); card.innerHTML = '<h2>Select level</h2>';
+  const grid = document.createElement('div'); grid.className = 'grid';
+  for (let i = 1; i <= 48; i++) {
+    const b = Object.assign(document.createElement('button'), { textContent: i, disabled: i > unlocked });
+    if (i === level) b.className = 'cur';
+    b.onclick = () => { hideOverlay(); score = 0; startLevel(i); };
+    grid.append(b);
+  }
+  const close = Object.assign(document.createElement('button'), { textContent: 'Close' });
+  close.onclick = hideOverlay;
+  card.append(grid, close); $('ov').hidden = false;
+}
+
+// ---- input ----
+let drag = null;
+function cellAt(e) {
+  const rc = cv.getBoundingClientRect();
+  const c = Math.floor((e.clientX - rc.left) / rc.width * N), r = Math.floor((e.clientY - rc.top) / rc.height * N);
+  return (r >= 0 && r < N && c >= 0 && c < N) ? [r, c] : null;
+}
+const adj = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
+cv.addEventListener('pointerdown', e => {
+  ac && ac.state === 'suspended' && ac.resume();
+  if (busy || overlayOpen) return;
+  const p = cellAt(e); if (!p) return;
+  lastAct = performance.now(); hint = null;
+  if (sel && adj(sel, p)) { trySwap(sel, p); return; }
+  if (sel && sel[0] === p[0] && sel[1] === p[1]) { sel = null; return; }
+  sel = p; drag = { x: e.clientX, y: e.clientY, p };
+  cv.setPointerCapture(e.pointerId);
+  tone(700, .05, 'sine', .03);
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag || busy) return;
+  const rc = cv.getBoundingClientRect(), cs = rc.width / N;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < cs*.4) return;
+  const q = Math.abs(dx) > Math.abs(dy) ? [drag.p[0], drag.p[1] + Math.sign(dx)] : [drag.p[0] + Math.sign(dy), drag.p[1]];
+  const from = drag.p; drag = null;
+  if (q[0] >= 0 && q[0] < N && q[1] >= 0 && q[1] < N) trySwap(from, q);
+});
+const endDrag = () => { drag = null; };
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+
+// ---- buttons ----
+$('bHint').onclick = () => { if (!busy && !overlayOpen) { lastAct = performance.now(); showHint(); } };
+$('bRestart').onclick = () => { if (busy || overlayOpen) return; score = levelStartScore; startLevel(level); };
+$('bLevels').onclick = showLevels;
+$('bSound').onclick = () => { muted = !muted; $('bSound').textContent = 'Sound: ' + (muted ? 'off' : 'on'); save(); };
+$('bAuto').onclick = () => { autoHint = !autoHint; hint = null; lastAct = performance.now(); $('bAuto').textContent = 'Auto hint: ' + (autoHint ? 'on' : 'off'); save(); };
+document.addEventListener('keydown', e => { if (e.key === 'h') $('bHint').click(); });
+
+// ---- legend ----
+for (let t = 0; t < MANA.length; t++) {
+  const c = document.createElement('canvas'); c.width = c.height = 68; c.title = MANA[t].name + (t === 6 ? ' (from level 6)' : '');
+  drawToken(c.getContext('2d'), t, 34, 34, 28); $('legend').append(c);
+}
+
+// ---- start ----
+function start() {
+  resize();
+  let s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (s && s.level >= 1) {
+    unlocked = s.unlocked || s.level; best = s.best || 0; muted = !!s.muted; autoHint = s.autoHint !== false;
+    $('bSound').textContent = 'Sound: ' + (muted ? 'off' : 'on'); $('bAuto').textContent = 'Auto hint: ' + (autoHint ? 'on' : 'off');
+    const newGame = () => { score = 0; startLevel(1); };
+    const cont = () => {
+      score = s.score || 0;
+      if (s.fresh) { startLevel(s.level); return; }
+      if (!B.restore(s.level, s.types || [], s.tiles || [])) { newGame(); return; }
+      level = s.level; levelStartScore = s.levelStartScore || 0; levelSecs = s.secs || 0; timing = true;
+      sel = null; hint = null; lastAct = performance.now(); busy = false;
+      float('Level ' + level, N/2, N/2, .7, '#ffe48a', 1200);
+    };
+    B.loadLevel(s.level);
+    showOverlay('Welcome back', `Level ${s.level}  -  Score ${s.score || 0}\n` + (s.fresh ? 'Ready for the next level.' : 'Your game was saved where you left off.'),
+      [['Continue', cont], ['New game', newGame]]);
+  } else {
+    B.loadLevel(1);
+    startLevel(1);
+  }
+  requestAnimationFrame(frame);
+}
+start();
+</script>
+</body>
+</html>
