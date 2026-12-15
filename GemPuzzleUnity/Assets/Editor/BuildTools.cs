@@ -37,6 +37,19 @@ namespace GemPuzzle
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = true;
 
+            // program icon (exe, taskbar, Explorer)
+            AssetDatabase.ImportAsset("Assets/Icons/GemPuzzleIcon.png", ImportAssetOptions.ForceUpdate);
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icons/GemPuzzleIcon.png");
+            if (icon != null)
+            {
+                var named = UnityEditor.Build.NamedBuildTarget.Standalone;
+                var slots = PlayerSettings.GetIcons(named, IconKind.Application);
+                var set = new Texture2D[Mathf.Max(1, slots.Length)];
+                for (int i = 0; i < set.Length; i++) set[i] = icon;
+                PlayerSettings.SetIcons(named, set, IconKind.Application);
+                PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);   // default icon
+            }
+
             Directory.CreateDirectory("Build");
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {

@@ -32,6 +32,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutDir}
 OutputBaseFilename=GemPuzzle-Setup
+SetupIconFile=GemPuzzle.ico
 UninstallDisplayIcon={app}\GemPuzzle.exe
 UninstallDisplayName=Gem Puzzle
 Compression=lzma2
