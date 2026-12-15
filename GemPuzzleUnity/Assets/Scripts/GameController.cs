@@ -80,7 +80,7 @@ namespace GemPuzzle
         private bool _muted;
         private bool _autoHint = true;
         private bool _testHintDone, _testHintShot;
-        private Transform[]? _halo; private MaterialPropertyBlock _haloPb = new MaterialPropertyBlock();
+        private Transform[]? _halo; private MaterialPropertyBlock? _haloPb;
 
         // test hooks (-gptest <outdir>): the game plays itself, saves screenshots and a log, then quits
         private string? _testDir;
@@ -374,7 +374,7 @@ namespace GemPuzzle
                 tr.position = new Vector3(cell.c, N - 1 - cell.r, -.02f);
                 tr.rotation = _cam.transform.rotation;
                 tr.localScale = Vector3.one * (2.1f + .5f * p);
-                var rr = tr.GetComponent<Renderer>(); _haloPb.SetColor("_Color", new Color(1f, .85f, .35f) * (.55f + .5f * p)); rr.SetPropertyBlock(_haloPb);
+                var rr = tr.GetComponent<Renderer>(); (_haloPb ??= new MaterialPropertyBlock()).SetColor("_Color", new Color(1f, .85f, .35f) * (.55f + .5f * p)); rr.SetPropertyBlock(_haloPb);
             }
         }
 

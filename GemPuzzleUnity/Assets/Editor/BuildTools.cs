@@ -36,6 +36,7 @@ namespace GemPuzzle
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = true;
+            PlayerSettings.bundleVersion = "3.3.2";
 
             // program icon (exe, taskbar, Explorer)
             AssetDatabase.ImportAsset("Assets/Icons/GemPuzzleIcon.png", ImportAssetOptions.ForceUpdate);
@@ -77,8 +78,8 @@ namespace GemPuzzle
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.Android.bundleVersionCode = 331;
-            PlayerSettings.bundleVersion = "3.3.1";
+            PlayerSettings.Android.bundleVersionCode = 332;
+            PlayerSettings.bundleVersion = "3.3.2";
 
             // Release signing: the key lives outside the project (and outside git) in <user>/GemPuzzleKeys/keystore-info.txt.
             // Android updates only install over an app signed with the SAME key, so never lose or regenerate it.
@@ -118,6 +119,7 @@ namespace GemPuzzle
         /// <summary>Builds the macOS player (Intel + Apple Silicon) from the same scene. Run after Build() has created Assets/Scenes/Main.unity.</summary>
         public static void BuildMac()
         {
+            PlayerSettings.bundleVersion = "3.3.2";
             Directory.CreateDirectory("Build-mac");
             UnityEditor.OSXStandalone.UserBuildSettings.architecture = UnityEditor.Build.OSArchitecture.x64ARM64;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
